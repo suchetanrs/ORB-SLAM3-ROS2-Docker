@@ -1,6 +1,7 @@
 [submodule "ORB_SLAM3"]
 	path = ORB_SLAM3
 	url = https://github.com/ragnarfischer/ORB_SLAM3
+	ignore = dirty
 [submodule "FastTrack"]
 	path = FastTrack
 	url = https://github.com/suchetanrs/FastTrack
