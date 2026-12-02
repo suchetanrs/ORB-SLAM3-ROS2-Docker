@@ -6,7 +6,7 @@
 #include "rgbd-imu-slam-node.hpp"
 
 #include <opencv2/core/core.hpp>
-#include <cv_bridge/cv_bridge.h>
+#include <cv_bridge/cv_bridge.hpp>
 
 namespace ORB_SLAM3_Wrapper
 {
