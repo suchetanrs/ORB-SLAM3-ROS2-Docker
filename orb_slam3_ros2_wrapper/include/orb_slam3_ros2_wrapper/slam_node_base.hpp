@@ -115,6 +115,7 @@ namespace ORB_SLAM3_Wrapper
         double frequency_tracker_count_ = 0;
         int map_data_publish_frequency_;
         bool do_loop_closing_;
+        std::string trajectory_save_path_;
         std::chrono::_V2::system_clock::time_point frequency_tracker_clock_;
         std::shared_ptr<ORB_SLAM3_Wrapper::ORBSLAM3Interface> interface_;
         geometry_msgs::msg::TransformStamped tfMapOdom_;

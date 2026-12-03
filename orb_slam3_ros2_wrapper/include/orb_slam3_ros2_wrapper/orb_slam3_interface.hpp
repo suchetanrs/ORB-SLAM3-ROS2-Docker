@@ -109,6 +109,16 @@ namespace ORB_SLAM3_Wrapper
 
         void resetLocalMapping();
 
+        // Shuts ORB-SLAM3 down and saves the final optimized trajectory (EuRoC format, like the ORB-SLAM3 examples).
+        void saveTrajectory(const std::string &filename)
+        {
+            if (!mSLAM_->isShutDown())
+            {
+                mSLAM_->Shutdown();
+            }
+            mSLAM_->SaveTrajectoryEuRoC(filename);
+        }
+
         void saveAtlas()
         {
             mSLAM_->SaveAtlas(ORB_SLAM3::System::FileType::BINARY_FILE);

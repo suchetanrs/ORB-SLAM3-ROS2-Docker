@@ -117,6 +117,10 @@ namespace ORB_SLAM3_Wrapper
         this->declare_parameter("do_loop_closing", rclcpp::ParameterValue(true));
         this->get_parameter("do_loop_closing", do_loop_closing_);
 
+        // if set, the final optimized trajectory is saved to this file on shutdown
+        this->declare_parameter("trajectory_save_path", "");
+        this->get_parameter("trajectory_save_path", trajectory_save_path_);
+
         // Timers
         mapDataCallbackGroup_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         mapDataTimer_ = this->create_wall_timer(std::chrono::milliseconds(map_data_publish_frequency_), std::bind(&SlamNodeBase::publishMapData, this), mapDataCallbackGroup_);
@@ -130,6 +134,10 @@ namespace ORB_SLAM3_Wrapper
 
     SlamNodeBase::~SlamNodeBase()
     {
+        if (!trajectory_save_path_.empty())
+        {
+            interface_->saveTrajectory(trajectory_save_path_);
+        }
         interface_.reset();
     }
 
