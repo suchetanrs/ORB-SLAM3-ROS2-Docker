@@ -155,6 +155,11 @@ namespace ORB_SLAM3_Wrapper
         Eigen::Affine3f latestTrackedPose_; // from map_ros to base_footprint
         Eigen::Affine3f latestTrackedPoseORB_camera_; // from map_orb to camera_link
         Eigen::Affine3f robotBase_to_cameraLink_;
+        Eigen::Affine3f cameraToBody_ = Eigen::Affine3f::Identity(); // camera_link -> IMU (only used for inertial sensors)
+        bool cameraToBodySet_ = false;
+        // origin KF pose at the last processed frame, used to detect map transformations
+        ORB_SLAM3::Map *lastOriginMap_ = nullptr;
+        Sophus::SE3f lastOriginPose_;
         bool hasTracked_ = false;
         geometry_msgs::msg::Pose initialRobotPose_;
         std::string globalFrame_;

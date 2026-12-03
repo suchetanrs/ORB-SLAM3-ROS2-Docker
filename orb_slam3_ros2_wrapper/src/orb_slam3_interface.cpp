@@ -497,6 +497,21 @@ namespace ORB_SLAM3_Wrapper
         }
         if (currentTrackingState == 2)
         {
+            // ORB-SLAM3 may transform the whole map (IMU init, scale refinement, loop closure, ...) between tracking
+            // this frame and computing the reference poses below. Tcw would then still be in the old frame while the
+            // reference already is in the new one. Such a change moves the origin KF, so skip the frame if it moved.
+            ORB_SLAM3::Map *pMap = orbAtlas_->GetCurrentMap();
+            std::unique_lock<std::mutex> mapUpdateLock(pMap->mMutexMapUpdate);
+            const Sophus::SE3f originPose = pMap->GetOriginKF()->GetPose();
+            const bool originMoved = pMap != lastOriginMap_ ||
+                                     (originPose.translation() - lastOriginPose_.translation()).norm() > 1e-6f ||
+                                     (originPose.so3().inverse() * lastOriginPose_.so3()).log().norm() > 1e-6f;
+            lastOriginMap_ = pMap;
+            lastOriginPose_ = originPose;
+            if (originMoved)
+            {
+                return false;
+            }
             // time_profiler_->startEvent("RefPosesCalc");
             calculateReferencePoses();
             // time_profiler_->endEvent("RefPosesCalc");
