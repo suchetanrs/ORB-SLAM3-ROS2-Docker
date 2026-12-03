@@ -20,6 +20,13 @@ namespace ORB_SLAM3_Wrapper
         // Declare parameters (topic names)
         this->declare_parameter("image_topic_name", rclcpp::ParameterValue("camera/image_raw"));
         this->declare_parameter("imu_topic_name", rclcpp::ParameterValue("imu"));
+        // Max. (wall) time an image waits for IMU samples up to its timestamp. Late samples would be discarded by ORB-SLAM3,
+        // waiting longer adds latency to the published pose. Scale it with 1/rate when playing bags slower than real time.
+        this->declare_parameter("imu_max_wait_ms", rclcpp::ParameterValue(15));
+        // Best effort works with reliable and best effort publishers (e.g. PX4 via uXRCE-DDS). The large queue
+        // (see below) is what prevents IMU samples from being dropped.
+        this->declare_parameter("imu_qos_reliable", rclcpp::ParameterValue(false));
+        imuMaxWait_ = std::chrono::milliseconds(this->get_parameter("imu_max_wait_ms").as_int());
 
         // Image subscriber (frame callback)
         imageSub_ = this->create_subscription<sensor_msgs::msg::Image>(
@@ -32,28 +39,51 @@ namespace ORB_SLAM3_Wrapper
         rclcpp::SubscriptionOptions imuSubOptions;
         imuSubOptions.callback_group = imuCallbackGroup_;
 
+        rclcpp::QoS imuQos(rclcpp::KeepLast(1000));
+        if (this->get_parameter("imu_qos_reliable").as_bool())
+            imuQos.reliable();
+        else
+            imuQos.best_effort();
+
         imuSub_ = this->create_subscription<sensor_msgs::msg::Imu>(
             this->get_parameter("imu_topic_name").as_string(),
-            rclcpp::SensorDataQoS(),
+            imuQos,
             std::bind(&MonoImuSlamNode::ImuCallback, this, std::placeholders::_1),
             imuSubOptions);
 
-        RCLCPP_INFO(this->get_logger(), "Mono-IMU node started. Image: %s | IMU: %s",
+        RCLCPP_INFO(this->get_logger(), "Mono-IMU node started. Image: %s | IMU: %s | IMU max wait: %ld ms",
                     this->get_parameter("image_topic_name").as_string().c_str(),
-                    this->get_parameter("imu_topic_name").as_string().c_str());
+                    this->get_parameter("imu_topic_name").as_string().c_str(),
+                    static_cast<long>(imuMaxWait_.count()));
     }
 
     MonoImuSlamNode::~MonoImuSlamNode()
     {
         imageSub_.reset();
         imuSub_.reset();
-        RCLCPP_INFO(this->get_logger(), "Mono-IMU node stopped.");
+        RCLCPP_INFO(this->get_logger(), "Mono-IMU node stopped. Images: %ld, IMU wait timeouts: %ld | IMU samples: %ld, discarded (arrived too late): %ld",
+                    numImages_, numImuWaitTimeouts_, numImuSamples_, numImuLate_);
     }
 
     void MonoImuSlamNode::ImuCallback(const sensor_msgs::msg::Imu::SharedPtr msgImu)
     {
-        std::lock_guard<std::mutex> lock(imuMutex_);
-        imuBuf_.push(msgImu);
+        {
+            std::lock_guard<std::mutex> lock(imuMutex_);
+            const double t = stampToSec(msgImu->header.stamp);
+            numImuSamples_++;
+            // samples older than the last tracked image cannot be used anymore (ORB-SLAM3 discards them)
+            if (t < lastImageStamp_ - 0.001)
+            {
+                numImuLate_++;
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000,
+                                     "IMU sample t=%.6f arrived after its image was tracked and is discarded (%ld so far). Consider increasing imu_max_wait_ms.",
+                                     t, numImuLate_);
+                return;
+            }
+            imuBuf_.push(msgImu);
+            latestImuStamp_ = std::max(latestImuStamp_, t);
+        }
+        imuCv_.notify_one();
     }
 
     void MonoImuSlamNode::ImageCallback(const sensor_msgs::msg::Image::SharedPtr msgImg)
@@ -74,7 +104,16 @@ namespace ORB_SLAM3_Wrapper
         // Collect IMU measurements up to this image timestamp (Euroc-style: everything since last frame).
         std::vector<ORB_SLAM3::IMU::Point> vImuMeas;
         {
-            std::lock_guard<std::mutex> lock(imuMutex_);
+            std::unique_lock<std::mutex> lock(imuMutex_);
+            numImages_++;
+            // Wait (bounded) until the IMU has caught up with the image, so no samples up to tImg are missing.
+            if (!imuCv_.wait_for(lock, imuMaxWait_, [&] { return latestImuStamp_ >= tImg; }))
+            {
+                numImuWaitTimeouts_++;
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000,
+                                     "IMU not up to date for image t=%.6f after %ld ms (latest IMU t=%.6f, %ld timeouts so far). Tracking anyway.",
+                                     tImg, static_cast<long>(imuMaxWait_.count()), latestImuStamp_, numImuWaitTimeouts_);
+            }
             while (!imuBuf_.empty() && stampToSec(imuBuf_.front()->header.stamp) <= tImg)
             {
                 const double t = stampToSec(imuBuf_.front()->header.stamp);
@@ -90,6 +129,8 @@ namespace ORB_SLAM3_Wrapper
                 vImuMeas.push_back(ORB_SLAM3::IMU::Point(acc, gyr, t));
                 imuBuf_.pop();
             }
+            if (!vImuMeas.empty())
+                lastImageStamp_ = tImg;
         }
 
         if (vImuMeas.empty())
