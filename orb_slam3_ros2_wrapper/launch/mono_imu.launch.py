@@ -41,9 +41,8 @@ def generate_launch_description():
 
     def all_nodes_launch(context, robot_namespace):
         params_file = LaunchConfiguration("params_file")
-        vocabulary_file_path = "/home/orb/ORB_SLAM3/Vocabulary/ORBvoc.txt"
-        # NOTE: keep settings path consistent with existing launch files. Replace as needed.
-        config_file_path = "/root/colcon_ws/src/orb_slam3_ros2_wrapper/params/orb_slam3_params/" + orb_slam3_param_file.perform(context)
+        vocabulary_file_path = os.path.join(orb_wrapper_pkg, "vocabulary", "ORBvoc.txt")
+        config_file_path = os.path.join(orb_wrapper_pkg, "params", "orb_slam3_params", orb_slam3_param_file.perform(context))
 
         declare_params_file_cmd = DeclareLaunchArgument(
             "params_file",

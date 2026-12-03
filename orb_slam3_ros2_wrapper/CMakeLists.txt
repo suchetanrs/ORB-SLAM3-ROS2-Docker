@@ -44,6 +44,8 @@ find_package(pcl_ros REQUIRED)
 find_package(pcl_conversions REQUIRED)
 find_package(std_srvs REQUIRED)
 
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+
 option(ORB_SLAM3_ROS2_WRAPPER_ENABLE_CUDA "Enable CUDA support if available" OFF)
 
 if(ORB_SLAM3_ROS2_WRAPPER_ENABLE_CUDA)
@@ -166,13 +168,18 @@ if(ORB_SLAM3_ROS2_WRAPPER_ENABLE_CUDA)
   target_compile_definitions(stereo_imu PRIVATE ORB_SLAM3_ROS2_WRAPPER_ENABLE_CUDA=1)
 endif()
 
+install(TARGETS orb_slam3_ros2_wrapper_common
+  LIBRARY DESTINATION lib)
 
-install(TARGETS orb_slam3_ros2_wrapper_common rgbd rgbd_imu mono_imu stereo mono stereo_imu
-  DESTINATION lib/${PROJECT_NAME})
+install(TARGETS rgbd rgbd_imu mono_imu stereo mono stereo_imu
+  RUNTIME DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY launch params
 DESTINATION share/${PROJECT_NAME}
 )
+
+install(FILES ${ORB_SLAM3_ROOT_DIR}/Vocabulary/ORBvoc.txt
+  DESTINATION share/${PROJECT_NAME}/vocabulary)
 
 if(BUILD_TESTING)
   find_package(gtest)
