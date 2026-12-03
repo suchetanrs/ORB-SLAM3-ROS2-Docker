@@ -351,8 +351,20 @@ namespace ORB_SLAM3_Wrapper
         mapReferencesMutex_.lock();
         latestTrackedPoseORB_camera_ = transformPoseWithReference<Eigen::Affine3f>(
             mapReferencePoses_[orbAtlas_->GetCurrentMap()], s);
-        latestTrackedPose_ = robotBase_to_cameraLink_ * latestTrackedPoseORB_camera_ * robotBase_to_cameraLink_.inverse();
         mapReferencesMutex_.unlock();
+        // For inertial sensors publish the pose of the IMU (body) instead of the camera, like ORB-SLAM3 does.
+        // The camera -> IMU calibration is constant, so it is read once from a keyframe.
+        if (isInertial() && !cameraToBodySet_)
+        {
+            auto originKF = orbAtlas_->GetCurrentMap()->GetOriginKF();
+            if (originKF && originKF->mImuCalib.mbIsSet)
+            {
+                // se3ToAffine inverts its input, so passing Tbc yields camera -> body
+                cameraToBody_ = se3ToAffine(originKF->mImuCalib.mTbc);
+                cameraToBodySet_ = true;
+            }
+        }
+        latestTrackedPose_ = robotBase_to_cameraLink_ * latestTrackedPoseORB_camera_ * cameraToBody_ * robotBase_to_cameraLink_.inverse();
     }
 
     void ORBSLAM3Interface::resetLocalMapping()
