@@ -477,6 +477,11 @@ namespace ORB_SLAM3_Wrapper
             std::cout << "Waiting for merge to finish." << endl;
             return false;
         }
+        if (isInertial() && !orbAtlas_->GetCurrentMap()->GetIniertialBA2())
+        {
+            // do not publish any values before the IMU initialization is complete. Scale and gravity direction are not final yet.
+            return false;
+        }
         if (currentTrackingState == 2)
         {
             // time_profiler_->startEvent("RefPosesCalc");

@@ -105,6 +105,13 @@ namespace ORB_SLAM3_Wrapper
 
         ORB_SLAM3::System::eSensor sensor() const { return sensor_; }
 
+        bool isInertial() const
+        {
+            return sensor_ == ORB_SLAM3::System::IMU_MONOCULAR ||
+                   sensor_ == ORB_SLAM3::System::IMU_STEREO ||
+                   sensor_ == ORB_SLAM3::System::IMU_RGBD;
+        }
+
         bool processTrackedPose(const Sophus::SE3f& Tcw);
 
         void resetLocalMapping();
