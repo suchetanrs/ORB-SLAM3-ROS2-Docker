@@ -103,8 +103,8 @@ namespace ORB_SLAM3_Wrapper
             if (c == 0)
             {
                 auto poseWithoutOffset = se3ToAffine(mapsList[c]->GetOriginKF()->GetPose());
-                // transform from map_orb -> camera
-                mapReferencePoses_[mapsList[c]] = poseWithoutOffset;
+                // transform from map_orb -> origin KF (identity for visual-only maps, but not for inertial maps)
+                mapReferencePoses_[mapsList[c]] = poseWithoutOffset.inverse();
             }
             else
             {
@@ -129,7 +129,8 @@ namespace ORB_SLAM3_Wrapper
                 }
                 auto parentMapORBPose = allKFs_[parentMapID]->GetPose();
                 // transform from map_orb -> camera
-                mapReferencePoses_[mapsList[c]] = transformPoseWithReference<Eigen::Affine3f>(mapReferencePoses_[allKFs_[parentMapID]->GetMap()], parentMapORBPose);
+                mapReferencePoses_[mapsList[c]] = transformPoseWithReference<Eigen::Affine3f>(mapReferencePoses_[allKFs_[parentMapID]->GetMap()], parentMapORBPose) *
+                                                  se3ToAffine(mapsList[c]->GetOriginKF()->GetPose()).inverse();
             }
         }
         // used for reset map service. To contonue tracking where it was left off. 
